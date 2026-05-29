@@ -81,9 +81,23 @@ static std::string normalise_assembly(const std::string_view input, const std::u
 
 std::vector<std::uint8_t> script::compile(const std::string_view script_contents)
 {
-	keystone_assembler assembler = keystone_assembler::create(KS_ARCH_X86, KS_MODE_64);
+	auto assembler_result = keystone_assembler::create_safe(KS_ARCH_X86, KS_MODE_64);
 
-	assembler.set_syntax(KS_OPT_SYNTAX_INTEL);
+	if (!assembler_result)
+	{
+		LOG_ERR("failed to initialise assembler engine: '{}'", assembler_result.error().to_string());
+
+		return { };
+	}
+
+	auto assembler = std::move(assembler_result.value());
+
+	if (const auto syntax_error = assembler.set_syntax(KS_OPT_SYNTAX_INTEL))
+	{
+		LOG_ERR("failed to set assembler syntax: '{}'", syntax_error.to_string());
+
+		return { };
+	}
 
     const auto symbols = sys::kernel::compile_symbol_list();
     const auto normalised_script = normalise_assembly(script_contents, symbols);
@@ -95,8 +109,11 @@ std::vector<std::uint8_t> script::compile(const std::string_view script_contents
         if (!encoding)
         {
             const auto error = encoding.error();
+            const std::size_t failed_line = error.statement_count() + 1;
 
-            throw std::runtime_error(error.to_string());
+            LOG_ERR("assembly compilation failed at line {}: '{}'", failed_line, error.to_string());
+
+            return { };
         }
 
         const auto buffer = encoding->buffer();

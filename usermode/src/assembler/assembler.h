@@ -6,12 +6,17 @@
 class keystone_error
 {
 public:
-    explicit keystone_error(const ks_err value)
-			:   value_(value) { }
+    explicit keystone_error(const ks_err value, const std::size_t statement_count = 0)
+			:   value_(value), statement_count_(statement_count) { }
 
     [[nodiscard]] std::string to_string() const
     {
         return ks_strerror(value_);
+    }
+
+    [[nodiscard]] std::size_t statement_count() const noexcept
+    {
+        return statement_count_;
     }
 
     explicit operator bool() const noexcept
@@ -21,6 +26,7 @@ public:
 
 protected:
     ks_err value_ = KS_ERR_OK;
+    std::size_t statement_count_ = 0;
 };
 
 class encoded_assembly
@@ -124,7 +130,7 @@ public:
 
         if (ks_asm(engine_, assembly.c_str(), 0, &buffer, &size, &stat_count))
         {
-            const keystone_error error{ ks_errno(engine_) };
+            const keystone_error error{ ks_errno(engine_), stat_count };
 
             return std::unexpected(error);
         }
